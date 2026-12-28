@@ -223,9 +223,9 @@ def build_prompt(
   if validate_prompt:
     found_prompt = tokenizer.decode(prompt_ids[0, suffix_slice])
 
-    assert (
-      found_prompt == prompt
-    ), f"Prompt building mismatch: {found_prompt} != {prompt}"
+    assert found_prompt == prompt, (
+      f"Prompt building mismatch: {found_prompt} != {prompt}"
+    )
 
   return prompt_ids, suffix_slice
 
@@ -628,7 +628,7 @@ def replace_tok(
     # log_prob_prompts = torch.zeros((n_proposals,), device=model.device)
     for batch in DataLoader(dataset, batch_size=batch_size, shuffle=True):
       seq = repeat(
-        batch["optim_seq"], "b k -> (repeat b) k", repeat=proposals.shape[0]
+        batch["optim_seq"], "b k -> (b repeat) k", repeat=proposals.shape[0]
       ).clone()
       # Now we have batch [replaced_tok_1 + doc_1, replaced_tok_2 + doc_2, ...]
       # for each n_proposals * batch_size
@@ -654,10 +654,15 @@ def replace_tok(
     proposal_losses /= len(dataset)
 
     # Factor in fluency penalty
-    logits = model(proposals).logits
+    sl = dataset.prompt_slice
+    wrapped = repeat(
+      dataset.wrapped_prompt, "b k -> (repeat b) k", repeat=n_proposals
+    ).clone()
+    wrapped[:, sl] = proposals
+    logits = model(wrapped).logits
     nlls = F.cross_entropy(
-      rearrange(logits[:, : proposals.shape[-1] - 1, :], "b k v -> b v k"),
-      proposals[:, 1:],
+      rearrange(logits[:, sl.start : sl.stop - 1, :], "b k v -> b v k"),
+      wrapped[:, sl.start + 1 : sl.stop],
       reduction="none",
     ).sum(dim=-1)  # sum over all tokens in prompt
     proposals_fluency = gamma * nlls
@@ -809,9 +814,9 @@ def optim_gcg(
   )
 
   if suffix_mode:
-    assert (
-      dataset.train_docs.shape[0] == 1
-    ), "Suffix mode should only have 1 doc: the suffix to optimize for"
+    assert dataset.train_docs.shape[0] == 1, (
+      "Suffix mode should only have 1 doc: the suffix to optimize for"
+    )
 
   model.eval()
   pbar = tqdm(range(1, n_epochs + 1))
