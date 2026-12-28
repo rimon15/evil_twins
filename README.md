@@ -1,5 +1,10 @@
 # Code for the paper: Prompts have evil twins (EMNLP 2024)
 
+## Note 12/28/2026
+A bug was discovered wherein each new candidate's KL was computed with only half of the documents (rather than using all of documents). This bug has now been fixed, and **strengthens** the results from the paper (previous final KLs have been underreported; the new results are in fact better after fixing the bug).
+
+Another bug was discovered wherein the fluency penalty for the prompts was not being computed using the prompt in the proper prompt template, this has minimal effect on the results from the paper.
+
 ## Installation
 
 ### From github
@@ -53,7 +58,7 @@ from evil_twins import load_model_tokenizer, DocDataset, optim_soft
 import torch
 
 
-model_name =  "teknium/OpenHermes-2.5-Mistral-7B"
+model_name = "teknium/OpenHermes-2.5-Mistral-7B"
 model, tokenizer = load_model_tokenizer(model_name, use_flash_attn_2=False)
 
 init_toks = torch.randint(0, model.config.vocab_size, (2,))
